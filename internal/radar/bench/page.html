@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nowcast-Benchmark</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f7f6f4;
+  --surface: #ffffff;
+  --line: #e6e3df;
+  --grid: #efece8;
+  --text: #1f1d1b;
+  --muted: #6d6863;
+  --ours: #257de0;
+  --dwd: #f47230;
+  --still: #a29c96;
+  --cover: #f1efec; --e1: #dedad5; --e2: #bcb6af; --e3: #928b84; --e4: #635d57; --border: #9a948e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #171615; --surface: #1f1e1c; --line: #34322f; --grid: #2a2826;
+    --text: #eeebe7; --muted: #a19b95;
+    --ours: #338ced; --dwd: #e76624; --still: #7d7771;
+    --cover: #252321; --e1: #393633; --e2: #57534e; --e3: #7f7a74; --e4: #ada7a0; --border: #6f6a65;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171615; --surface: #1f1e1c; --line: #34322f; --grid: #2a2826;
+  --text: #eeebe7; --muted: #a19b95;
+  --ours: #338ced; --dwd: #e76624; --still: #7d7771;
+  --cover: #252321; --e1: #393633; --e2: #57534e; --e3: #7f7a74; --e4: #ada7a0; --border: #6f6a65;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+p { margin: 0; }
+
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; }
+header h1 { font-size: 20px; font-weight: 600; margin: 0; }
+header .stand { color: var(--muted); font-size: 14px; }
+.controls { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.tabs button {
+  font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0;
+  border-bottom: 2px solid transparent; padding: 2px 0; margin-left: 12px; cursor: pointer;
+}
+.tabs button:first-child { margin-left: 0; }
+.tabs button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--text); }
+.tabs button:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+
+.hero { margin: 36px 0 32px; }
+.hero .big { font-size: 56px; font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
+.hero .say { font-size: 18px; margin-top: 10px; }
+.hero .how { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+section { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin-top: 16px; }
+.pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.pair section { margin-top: 0; }
+.sub { color: var(--muted); font-size: 13px; margin: -8px 0 12px; }
+
+.chart { position: relative; }
+.chart svg { display: block; overflow: visible; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.chart text.end { font-size: 13px; font-weight: 500; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; font-size: 13px; min-width: 130px; display: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,.08); z-index: 1;
+}
+.tip .t { color: var(--muted); margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 8px; }
+.tip .r b { font-weight: 600; min-width: 36px; }
+.tip .r span:last-child { color: var(--muted); }
+.key { display: inline-block; width: 12px; height: 2px; border-radius: 1px; flex: none; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: right; padding: 8px 0 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+tr:last-child td { border-bottom: 0; }
+thead th { font-weight: 500; color: var(--muted); font-size: 13px; padding-top: 0; }
+td.lead { color: var(--muted); }
+td.win { font-weight: 600; }
+
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; margin-bottom: 12px; }
+.head h2 { margin: 0; }
+
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 24px 0 12px; }
+.step .when { font-weight: 600; }
+.step .scores { display: flex; gap: 14px; color: var(--muted); font-size: 14px; }
+.step .scores b { color: var(--text); font-weight: 600; }
+.nav { display: flex; gap: 4px; }
+.nav button, .zoom button {
+  font: inherit; font-size: 16px; line-height: 1; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; min-width: 32px; height: 32px; padding: 0 8px; cursor: pointer;
+}
+.nav button:disabled { color: var(--line); cursor: default; }
+.nav button:focus-visible, .zoom button:focus-visible, .layers button:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+.layers { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 10px; }
+.layers button {
+  font: inherit; font-size: 14px; color: var(--text); background: none; border: 0; padding: 2px 0;
+  display: flex; align-items: center; gap: 7px; cursor: pointer;
+}
+.layers button[aria-pressed="false"] { opacity: .4; }
+.layers .sw { width: 12px; height: 12px; border-radius: 2px; background: var(--e3); }
+.layers .key { height: 3px; width: 14px; }
+
+.map { position: relative; border-radius: 6px; overflow: hidden; background: var(--bg); }
+.map canvas { display: block; width: 100%; cursor: grab; touch-action: pan-y; }
+.map canvas:active { cursor: grabbing; }
+.map .msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); padding: 16px; text-align: center; }
+.zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.under { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 20px; }
+.ramp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ramp span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ramp i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+details { margin-top: 16px; color: var(--muted); font-size: 14px; }
+details summary { cursor: pointer; padding: 4px 0; }
+details .body { display: grid; gap: 6px; padding: 8px 0 0; max-width: 720px; }
+details b { color: var(--text); font-weight: 600; }
+details section { margin-top: 12px; color: var(--text); font-size: 15px; }
+
+.empty { color: var(--muted); padding: 20px 0; }
+
+@media (max-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .hero .big { font-size: 44px; }
+  section { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Nowcast-Benchmark</h1>
+      <p class="stand" id="stand"></p>
+    </div>
+    <div class="controls">
+      <div class="tabs" id="windows"></div>
+      <div class="tabs" id="levels"></div>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="big" id="big">&nbsp;</div>
+    <p class="say" id="say"></p>
+    <p class="how" id="how"></p>
+  </div>
+
+  <div class="pair">
+    <section>
+      <h2>Trefferquote je Vorlaufzeit</h2>
+      <div class="chart" id="byLead"></div>
+    </section>
+    <section>
+      <h2>In Zahlen</h2>
+      <div id="table"></div>
+    </section>
+  </div>
+
+  <section>
+    <div class="head">
+      <h2>Wer war genauer</h2>
+      <div class="controls">
+        <div class="tabs" id="views"></div>
+        <div class="tabs" id="leads"></div>
+      </div>
+    </div>
+    <p class="sub">Trefferquote je Nowcast. Antippen zeigt die Karte dazu.</p>
+    <div class="chart" id="timeline"></div>
+
+    <div class="step">
+      <div class="nav">
+        <button type="button" id="prev" aria-label="5 Minuten früher">‹</button>
+        <button type="button" id="next" aria-label="5 Minuten später">›</button>
+        <button type="button" id="newest">Neueste</button>
+      </div>
+      <span class="when" id="when"></span>
+      <span class="scores" id="stepScores"></span>
+    </div>
+    <div class="layers" id="layers"></div>
+    <div class="map" id="map">
+      <canvas id="canvas" aria-label="Karte: Wirklichkeit und Vorhersagen übereinander"></canvas>
+      <div class="msg" id="mapMsg"></div>
+      <div class="zoom">
+        <button type="button" id="zoomIn" aria-label="Vergrößern">+</button>
+        <button type="button" id="zoomOut" aria-label="Verkleinern">−</button>
+      </div>
+    </div>
+    <div class="under">
+      <span class="ramp" id="ramp"></span>
+      <span id="readout"></span>
+    </div>
+  </section>
+
+  <details>
+    <summary>Wie gemessen wird</summary>
+    <div class="body">
+      <p><b>Trefferquote:</b> Anteil der Regenfläche, den Vorhersage und Wirklichkeit gemeinsam haben (CSI).</p>
+      <p><b>Wirklichkeit:</b> das Radarbild WN des DWD zur Zielzeit, 1 km. Wir und der DWD rechnen aus denselben WN-Bildern.</p>
+      <p>Für WN und HX zählen jeweils nur die Zellen, in denen Startbild, Zielbild und alle Vorhersagen des Produkts vorliegen. Die Karte zeigt auch Werte außerhalb dieser gemeinsamen Fläche.</p>
+      <p><b>Stehen lassen:</b> das Bild vom Start unverändert. Darunter bringt eine Vorhersage nichts.</p>
+      <p><b>Live:</b> unsere Karte rechnet aus HX (250 m), einem anderen DWD-Produkt. Darum wird sie getrennt am späteren HX-Bild gemessen.</p>
+    </div>
+    <section>
+      <h2>Live-Karte gegen HX</h2>
+      <div class="chart" id="live"></div>
+    </section>
+  </details>
+</main>
+
+<script>
+const NAMES = { ours: "Wir", dwd: "DWD", persistence: "Stehen lassen", live: "Wir live", liveStill: "Stehen lassen", start: "Beim Start" };
+const COLORS = { ours: "--ours", dwd: "--dwd", persistence: "--still", live: "--ours", liveStill: "--still", start: "--still" };
+const DASHED = new Set(["persistence", "liveStill"]);
+const LEVELS = ["Leicht", "Mittel", "Stark"];
+const WINDOWS = { "24 Stunden": "24 h", "7 Tage": "7 Tage", "30 Tage": "30 Tage", "Gesamt": "Gesamt" };
+const TABLE_LEADS = [15, 30, 60, 90, 120];
+
+let data = null, win = 0, level = 0, viewIdx = 0, leadIdx = 2;
+let selected = null;
+try {
+  win = Number(localStorage.getItem("win") || 0); level = Number(localStorage.getItem("level") || 0);
+  viewIdx = Number(localStorage.getItem("view") || 0); leadIdx = Number(localStorage.getItem("lead") || 2);
+} catch (e) {}
+
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const pct = (v) => v == null ? "" : `${Math.round(v * 100)} %`;
+const clock = (s) => new Date(s).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const day = (s) => new Date(s).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+const el = (tag, attrs = {}, text) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+};
+const svgEl = (tag, attrs = {}) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+};
+const key = (name) => {
+  const k = el("span", { class: "key" });
+  k.style.background = DASHED.has(name)
+    ? `repeating-linear-gradient(90deg, ${css(COLORS[name])} 0 4px, transparent 4px 7px)`
+    : css(COLORS[name]);
+  return k;
+};
+function tabs(id, items, current, set) {
+  const box = document.getElementById(id);
+  box.replaceChildren();
+  items.forEach((label, i) => {
+    const b = el("button", { type: "button", "aria-pressed": String(i === current) }, label);
+    b.onclick = () => { set(i); render(); };
+    box.append(b);
+  });
+}
+
+function tooltip(box) {
+  const tip = el("div", { class: "tip" });
+  box.append(tip);
+  return {
+    show(x, title, rows, width) {
+      tip.replaceChildren(el("div", { class: "t" }, title));
+      for (const [name, text] of rows) {
+        const r = el("div", { class: "r" });
+        r.append(key(name), el("b", {}, text), el("span", {}, NAMES[name]));
+        tip.append(r);
+      }
+      tip.style.display = "block";
+      const w = tip.offsetWidth;
+      tip.style.left = (x + 14 + w > width ? Math.max(x - w - 14, 0) : x + 14) + "px";
+      tip.style.top = "4px";
+    },
+    hide() { tip.style.display = "none"; },
+  };
+}
+
+function leadChart(id, xs, series) {
+  const box = document.getElementById(id);
+  box.replaceChildren();
+  const vals = Object.values(series).flat().filter((v) => v != null);
+  if (!vals.length) { box.append(el("p", { class: "empty" }, "Noch keine Messung mit genug Regen.")); return; }
+  const W = Math.max(box.clientWidth, 260), H = Math.round(Math.min(280, W * 0.62));
+  const L = 36, R = 92, T = 10, B = 26;
+  const hi = Math.min(1, Math.ceil(Math.max(...vals) * 10 + 0.001) / 10);
+  const X = (x) => L + (x - xs[0]) / (xs[xs.length - 1] - xs[0]) * (W - L - R);
+  const Y = (v) => T + (1 - v / hi) * (H - T - B);
+  const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Trefferquote je Vorlaufzeit" });
+  for (let v = 0; v <= hi + 1e-9; v += hi > 0.5 ? 0.2 : 0.1) {
+    svg.append(svgEl("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: css("--grid") }));
+    const t = svgEl("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = `${Math.round(v * 100)}`; svg.append(t);
+  }
+  for (const x of W < 420 ? [5, 60, 120] : [5, 30, 60, 90, 120]) {
+    const t = svgEl("text", { x: X(x), y: H - 6, "text-anchor": "middle" }); t.textContent = `${x} min`; svg.append(t);
+  }
+  const ends = [];
+  for (const [name, ys] of Object.entries(series)) {
+    let d = "", pen = false, last = -1;
+    ys.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; last = i;
+    });
+    const path = svgEl("path", { d, fill: "none", stroke: css(COLORS[name]), "stroke-width": name === "ours" || name === "live" ? 2.5 : 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+    if (DASHED.has(name)) path.setAttribute("stroke-dasharray", "4 3");
+    svg.append(path);
+    if (last >= 0) ends.push({ name, x: X(xs[last]), y: Y(ys[last]) });
+  }
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 16);
+  for (const e of ends) {
+    const t = svgEl("text", { x: e.x + 8, y: e.y + 4, class: "end", style: `fill:${css(COLORS[e.name])}` });
+    t.textContent = NAMES[e.name]; svg.append(t);
+  }
+  const cross = svgEl("line", { y1: T, y2: H - B, stroke: css("--muted"), visibility: "hidden" });
+  const dots = Object.keys(series).map((name) => {
+    const c = svgEl("circle", { r: 4, fill: css(COLORS[name]), stroke: css("--surface"), "stroke-width": 2, visibility: "hidden" });
+    svg.append(c); return c;
+  });
+  svg.append(cross);
+  const hit = svgEl("rect", { x: L, y: 0, width: W - L - R, height: H, fill: "transparent" });
+  svg.append(hit);
+  box.append(svg);
+  const tip = tooltip(box);
+  const show = (cx) => {
+    const r = svg.getBoundingClientRect();
+    let i = 0;
+    xs.forEach((x, j) => { if (Math.abs(X(x) - (cx - r.left)) < Math.abs(X(xs[i]) - (cx - r.left))) i = j; });
+    const px = X(xs[i]);
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    Object.values(series).forEach((ys, j) => {
+      if (ys[i] == null) dots[j].setAttribute("visibility", "hidden");
+      else { dots[j].setAttribute("cx", px); dots[j].setAttribute("cy", Y(ys[i])); dots[j].setAttribute("visibility", "visible"); }
+    });
+    tip.show(px, `${xs[i]} Minuten voraus`, Object.entries(series).map(([n, ys]) => [n, ys[i] == null ? "" : pct(ys[i])]), W);
+  };
+  hit.addEventListener("pointermove", (e) => show(e.clientX));
+  hit.addEventListener("pointerdown", (e) => show(e.clientX));
+  hit.addEventListener("pointerleave", () => { tip.hide(); cross.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); });
+}
+
+function timeChart(id, points, slot, selected, pick) {
+  const box = document.getElementById(id);
+  box.replaceChildren();
+  const vals = points.flatMap((p) => [p.ours, p.dwd, p.still]).filter((v) => v != null);
+  if (!vals.length) { box.append(el("p", { class: "empty" }, "Noch nichts mit genug Regen.")); return; }
+  const W = Math.max(box.clientWidth, 260), H = 200, L = 36, R = 8, T = 8, B = 24;
+  const hi = Math.min(1, Math.ceil(Math.max(...vals) * 10 + 0.001) / 10);
+  const span = slot === 36e5 ? 7 * 864e5 : 864e5;
+  const t1 = points[points.length - 1].t + slot / 2, t0 = t1 - span;
+  const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const Y = (v) => T + (1 - v / hi) * (H - T - B);
+  const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Trefferquote im Verlauf" });
+  for (let v = 0; v <= hi + 1e-9; v += hi > 0.5 ? 0.2 : 0.1) {
+    svg.append(svgEl("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: css("--grid") }));
+    const t = svgEl("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = `${Math.round(v * 100)}`; svg.append(t);
+  }
+  const ticks = [], d = new Date(t0);
+  if (slot === 36e5) {
+    d.setHours(0, 0, 0, 0);
+    for (let t = d.getTime() + 864e5; t < t1; t += 864e5) ticks.push([t, day(t)]);
+  } else {
+    d.setMinutes(0, 0, 0);
+    for (let t = d.getTime() + 36e5; t < t1; t += 36e5) if (new Date(t).getHours() % 3 === 0) ticks.push([t, `${new Date(t).getHours()} Uhr`]);
+  }
+  const every = Math.max(1, Math.ceil(ticks.length / Math.max(2, Math.floor((W - L - R) / 70))));
+  ticks.forEach(([t, label], i) => {
+    svg.append(svgEl("line", { x1: X(t), x2: X(t), y1: T, y2: H - B, stroke: css("--grid") }));
+    if (i % every === 0) { const tx = svgEl("text", { x: X(t) + 4, y: H - 6 }); tx.textContent = label; svg.append(tx); }
+  });
+  const shown = points.filter((p) => p.t >= t0);
+  for (let i = 0; i + 1 < shown.length; i++) {
+    const a = shown[i], b = shown[i + 1];
+    if (a.ours == null || a.dwd == null || b.ours == null || b.dwd == null || b.t - a.t > slot * 1.5) continue;
+    const ahead = (a.ours - a.dwd) + (b.ours - b.dwd) >= 0;
+    svg.append(svgEl("path", {
+      d: `M${X(a.t)},${Y(a.ours)}L${X(b.t)},${Y(b.ours)}L${X(b.t)},${Y(b.dwd)}L${X(a.t)},${Y(a.dwd)}Z`,
+      fill: css(ahead ? "--ours" : "--dwd"), "fill-opacity": 0.28,
+    }));
+  }
+  for (const name of ["persistence", "dwd", "ours"]) {
+    let path = "", pen = false, last = null;
+    for (const p of shown) {
+      const v = name === "persistence" ? p.still : p[name];
+      if (v == null || (last && p.t - last > slot * 1.5)) pen = false;
+      if (v == null) continue;
+      path += `${pen ? "L" : "M"}${X(p.t).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; last = p.t;
+    }
+    const line = svgEl("path", { d: path, fill: "none", stroke: css(COLORS[name]), "stroke-width": name === "ours" ? 1.75 : 1.5, "stroke-linejoin": "round" });
+    if (DASHED.has(name)) line.setAttribute("stroke-dasharray", "4 3");
+    svg.append(line);
+  }
+  if (selected != null && selected >= t0) {
+    const x = X(slot === 36e5 ? selected - selected % 36e5 : selected);
+    svg.append(svgEl("line", { x1: x, x2: x, y1: T, y2: H - B, stroke: css("--text"), "stroke-width": 1.5, "stroke-dasharray": "3 3" }));
+  }
+  const cross = svgEl("line", { y1: T, y2: H - B, stroke: css("--muted"), visibility: "hidden" });
+  svg.append(cross);
+  const hit = svgEl("rect", { x: L, y: 0, width: W - L - R, height: H, fill: "transparent", style: "cursor:pointer" });
+  svg.append(hit);
+  box.append(svg);
+  const tip = tooltip(box);
+  const nearest = (cx) => {
+    const r = svg.getBoundingClientRect();
+    let best = null;
+    for (const p of shown) if (!best || Math.abs(X(p.t) - (cx - r.left)) < Math.abs(X(best.t) - (cx - r.left))) best = p;
+    return best;
+  };
+  const show = (cx) => {
+    const p = nearest(cx);
+    if (!p) return;
+    const x = X(p.t);
+    cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+    const title = slot === 36e5 ? `${day(p.t)}, ${clock(p.t)} bis ${clock(p.t + slot)} Uhr` : `${day(p.t)}, Start ${clock(p.t)} Uhr`;
+    tip.show(x, title, [["ours", pct(p.ours)], ["dwd", pct(p.dwd)], ["persistence", pct(p.still)]], W);
+  };
+  hit.addEventListener("pointermove", (e) => show(e.clientX));
+  hit.addEventListener("pointerleave", () => { tip.hide(); cross.setAttribute("visibility", "hidden"); });
+  hit.addEventListener("click", (e) => { const p = nearest(e.clientX); if (p) pick(p.t); });
+}
+
+const VIEWS = ["24 h, je 5 Minuten", "7 Tage, je Stunde"];
+const LAYERS = [["observed", "Wirklichkeit"], ["ours", "Wir"], ["dwd", "DWD"], ["start", "Beim Start"]];
+let layers = { observed: true, ours: true, dwd: true, start: false };
+try { Object.assign(layers, JSON.parse(localStorage.getItem("layers") || "{}")); } catch (e) {}
+
+const utcStamp = (t) => new Date(t).toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "_");
+const fields = new Map();
+function field(url) {
+  if (!fields.has(url)) {
+    fields.set(url, fetch(url).then((r) => r.ok ? r.arrayBuffer() : null).then((b) => {
+      if (!b) { fields.delete(url); return null; }
+      const v = new DataView(b);
+      return { nx: v.getUint16(0, true), ny: v.getUint16(2, true), v: new Uint8Array(b, 4) };
+    }).catch(() => { fields.delete(url); return null; }));
+    if (fields.size > 48) fields.delete(fields.keys().next().value);
+  }
+  return fields.get(url);
+}
+let bordersPath = null, bordersAsked = false;
+function loadBorders() {
+  if (bordersPath || bordersAsked) return;
+  bordersAsked = true;
+  fetch("map/borders.json").then((r) => r.ok ? r.json() : null).then((lines) => {
+    bordersAsked = false;
+    if (!lines) return;
+    bordersPath = new Path2D();
+    for (const l of lines) {
+      bordersPath.moveTo(l[0] + 0.5, l[1] + 0.5);
+      for (let i = 2; i < l.length; i += 2) bordersPath.lineTo(l[i] + 0.5, l[i + 1] + 0.5);
+    }
+    drawMap();
+  }).catch(() => { bordersAsked = false; });
+}
+
+function contour(f, T) {
+  const { nx, ny, v } = f, p = new Path2D();
+  const val = (x) => x < 5 ? 0 : x;
+  for (let y = 0; y < ny - 1; y++) {
+    for (let x = 0; x < nx - 1; x++) {
+      const i = y * nx + x;
+      if (!v[i] || !v[i + 1] || !v[i + nx] || !v[i + nx + 1]) continue;
+      const a = val(v[i]), b = val(v[i + 1]), c = val(v[i + nx + 1]), d = val(v[i + nx]);
+      const m = (a >= T ? 8 : 0) | (b >= T ? 4 : 0) | (c >= T ? 2 : 0) | (d >= T ? 1 : 0);
+      if (m === 0 || m === 15) continue;
+      const cx = x + 0.5, cy = y + 0.5;
+      const e = [
+        () => [cx + (T - a) / (b - a), cy],
+        () => [cx + 1, cy + (T - b) / (c - b)],
+        () => [cx + (T - d) / (c - d), cy + 1],
+        () => [cx, cy + (T - a) / (d - a)],
+      ];
+      const seg = (j, k) => { const [x0, y0] = e[j](), [x1, y1] = e[k](); p.moveTo(x0, y0); p.lineTo(x1, y1); };
+      switch (m) {
+        case 1: case 14: seg(3, 2); break;
+        case 2: case 13: seg(2, 1); break;
+        case 3: case 12: seg(3, 1); break;
+        case 4: case 11: seg(0, 1); break;
+        case 6: case 9: seg(0, 2); break;
+        case 7: case 8: seg(0, 3); break;
+        case 5: seg(0, 1); seg(3, 2); break;
+        case 10: seg(0, 3); seg(2, 1); break;
+      }
+    }
+  }
+  return p;
+}
+
+const rgba = (name) => {
+  const c = document.createElement("canvas").getContext("2d");
+  c.fillStyle = css(name); c.fillRect(0, 0, 1, 1);
+  return c.getImageData(0, 0, 1, 1).data;
+};
+
+const view = { k: 0, ox: 0, oy: 0, fit: 1, W: 0, H: 0, nx: 0, ny: 0 };
+let shown = null;
+let wanted = "";
+
+function mapStep() {
+  const L = data.mapLeads[leadIdx], newest = new Date(data.observed).getTime() - L * 6e4;
+  const s = selected == null || selected > newest ? newest : selected;
+  return { s, L, newest };
+}
+
+async function renderMap() {
+  if (!data || !data.mapLeads) return;
+  loadBorders();
+  const { s, L, newest } = mapStep();
+  const T = data.levels[level];
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const prefix = s < day0.getTime() ? `${day(s)}, ` : "";
+  document.getElementById("when").textContent = `${prefix}Start ${clock(s)} Uhr, ${L} min voraus: ${clock(s + L * 6e4)} Uhr`;
+  document.getElementById("next").disabled = s >= newest;
+  document.getElementById("newest").disabled = s >= newest;
+  const p = (data.starts || []).find((x) => new Date(x.at).getTime() === s);
+  const sc = document.getElementById("stepScores");
+  sc.replaceChildren();
+  for (const [name, label] of [["ours", "Wir"], ["dwd", "DWD"], ["persistence", "Stehen lassen"]]) {
+    const v = p?.csi?.[name]?.[leadIdx]?.[level];
+    const span = el("span"); span.append(document.createTextNode(`${label} `), el("b", {}, v == null ? "·" : pct(v)));
+    sc.append(span);
+  }
+  const ramp = document.getElementById("ramp");
+  ramp.replaceChildren();
+  for (const [v, c] of [[5, "--e1"], [20, "--e2"], [30, "--e3"], [40, "--e4"]]) {
+    const i = el("i"); i.style.background = css(c);
+    const span = el("span"); span.append(i, document.createTextNode(`${v}`)); ramp.append(span);
+  }
+  ramp.append(el("span", {}, `dBZ, Linien ab ${T} dBZ`));
+
+  const key = `${s}/${L}/${T}/${layers.start}`;
+  wanted = key;
+  const at = (t, file) => `map/${utcStamp(t)}/${file}.gz`;
+  const lead = String(L).padStart(3, "0");
+  const [obs, our, their, before] = await Promise.all([
+    field(at(s + L * 6e4, "observed")), field(at(s, `ours-${lead}`)), field(at(s, `dwd-${lead}`)),
+    layers.start ? field(at(s, "observed")) : null,
+  ]);
+  if (wanted !== key) return;
+  const msg = document.getElementById("mapMsg");
+  if (!obs || !our || !their) {
+    shown = null;
+    msg.textContent = "Für diesen Zeitpunkt gibt es keine Karte.";
+    msg.style.display = "flex";
+    drawMap();
+    return;
+  }
+  msg.style.display = "none";
+  if (!shown || shown.obs !== obs || shown.our !== our || shown.their !== their || shown.T !== T || shown.before !== before) {
+    shown = { obs, our, their, T, before, ours: contour(our, T), dwd: contour(their, T), start: before ? contour(before, T) : null };
+  }
+  const img = new ImageData(obs.nx, obs.ny), px = img.data;
+  const cover = rgba("--cover"), steps = [rgba("--e1"), rgba("--e2"), rgba("--e3"), rgba("--e4")];
+  for (let i = 0; i < obs.v.length; i++) {
+    const v = obs.v[i];
+    if (v === 0) continue;
+    const c = v === 1 || !layers.observed ? cover : steps[v < 20 ? 0 : v < 30 ? 1 : v < 40 ? 2 : 3];
+    px[4 * i] = c[0]; px[4 * i + 1] = c[1]; px[4 * i + 2] = c[2]; px[4 * i + 3] = 255;
+  }
+  const base = document.createElement("canvas");
+  base.width = obs.nx; base.height = obs.ny;
+  base.getContext("2d").putImageData(img, 0, 0);
+  shown.base = base; shown.fields = { observed: obs, ours: our, dwd: their };
+  drawMap();
+}
+
+function fitMap() {
+  const box = document.getElementById("map"), canvas = document.getElementById("canvas");
+  const nx = shown?.base.width || view.nx || 1100, ny = shown?.base.height || view.ny || 1200;
+  const W = box.clientWidth, H = Math.round(Math.min(W * ny / nx, innerHeight * 0.8, 900));
+  if (W !== view.W || H !== view.H || nx !== view.nx || ny !== view.ny || !view.k) {
+    const dpr = devicePixelRatio || 1;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas.style.height = `${H}px`;
+    Object.assign(view, { W, H, nx, ny, fit: Math.min(W / nx, H / ny) });
+    view.k = view.fit;
+    clampView();
+  }
+}
+
+function clampView() {
+  const { W, H, nx, ny } = view;
+  view.k = Math.max(view.fit, Math.min(view.fit * 16, view.k));
+  const cw = nx * view.k, ch = ny * view.k;
+  view.ox = cw <= W ? (W - cw) / 2 : Math.min(0, Math.max(W - cw, view.ox));
+  view.oy = ch <= H ? (H - ch) / 2 : Math.min(0, Math.max(H - ch, view.oy));
+  document.getElementById("canvas").style.touchAction = view.k > view.fit * 1.001 ? "none" : "pan-y";
+}
+
+function zoomAt(px, py, f) {
+  const k = view.k;
+  view.k = Math.max(view.fit, Math.min(view.fit * 16, k * f));
+  view.ox = px - (px - view.ox) * view.k / k;
+  view.oy = py - (py - view.oy) * view.k / k;
+  clampView();
+  drawMap();
+}
+
+let drawing = 0;
+function drawMap() {
+  if (drawing) return;
+  drawing = requestAnimationFrame(() => {
+    drawing = 0;
+    fitMap();
+    const canvas = document.getElementById("canvas"), ctx = canvas.getContext("2d");
+    const dpr = canvas.width / view.W;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.ox, dpr * view.oy);
+    if (shown) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(shown.base, 0, 0);
+    }
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    if (bordersPath) { ctx.strokeStyle = css("--border"); ctx.lineWidth = 1 / view.k; ctx.stroke(bordersPath); }
+    if (!shown) return;
+    const w = Math.max(1, Math.min(2, 0.5 + view.k));
+    const line = (path, color, width) => { ctx.strokeStyle = css(color); ctx.lineWidth = width / view.k; ctx.stroke(path); };
+    if (layers.start && shown.start) line(shown.start, "--still", w * 0.75);
+    if (layers.dwd) line(shown.dwd, "--dwd", w);
+    if (layers.ours) line(shown.ours, "--ours", w);
+  });
+}
+
+function readout(e) {
+  const out = document.getElementById("readout");
+  if (!shown) { out.textContent = ""; return; }
+  const r = e.target.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left - view.ox) / view.k), y = Math.floor((e.clientY - r.top - view.oy) / view.k);
+  const f = shown.fields.observed;
+  if (x < 0 || y < 0 || x >= f.nx || y >= f.ny || f.v[y * f.nx + x] === 0) { out.textContent = ""; return; }
+  const i = y * f.nx + x, say = (v) => v === 0 ? "keine Daten" : v < 5 ? "trocken" : `${v} dBZ`;
+  out.textContent = `Wirklichkeit ${say(f.v[i])}, Wir ${say(shown.fields.ours.v[i])}, DWD ${say(shown.fields.dwd.v[i])}`;
+}
+
+(function mapControls() {
+  const canvas = document.getElementById("canvas");
+  const pts = new Map();
+  const local = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  canvas.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, local(e)); canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) { if (e.pointerType === "mouse") readout(e); return; }
+    const p = local(e), before = pts.get(e.pointerId);
+    if (pts.size === 1) {
+      view.ox += p.x - before.x; view.oy += p.y - before.y;
+      clampView(); drawMap();
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.entries()].map(([id, q]) => id === e.pointerId ? p : q);
+      const [a0, b0] = [...pts.values()];
+      const d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y), d1 = Math.hypot(a.x - b.x, a.y - b.y);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      view.ox += mx - (a0.x + b0.x) / 2; view.oy += my - (a0.y + b0.y) / 2;
+      if (d0 > 0) zoomAt(mx, my, d1 / d0); else { clampView(); drawMap(); }
+    }
+    pts.set(e.pointerId, p);
+  });
+  const up = (e) => pts.delete(e.pointerId);
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") document.getElementById("readout").textContent = ""; });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.002)); }, { passive: false });
+  canvas.addEventListener("dblclick", (e) => { const p = local(e); zoomAt(p.x, p.y, 2); });
+  document.getElementById("zoomIn").onclick = () => zoomAt(view.W / 2, view.H / 2, 1.6);
+  document.getElementById("zoomOut").onclick = () => zoomAt(view.W / 2, view.H / 2, 1 / 1.6);
+  const move = (d) => { const { s } = mapStep(); selected = s + d * 3e5; render(); };
+  document.getElementById("prev").onclick = () => move(-1);
+  document.getElementById("next").onclick = () => move(1);
+  document.getElementById("newest").onclick = () => { selected = null; render(); };
+  addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea") || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "ArrowLeft") move(-1);
+    if (e.key === "ArrowRight") move(1);
+  });
+})();
+
+function renderLayers() {
+  const box = document.getElementById("layers");
+  box.replaceChildren();
+  for (const [name, label] of LAYERS) {
+    const b = el("button", { type: "button", "aria-pressed": String(layers[name]) });
+    if (name === "observed") b.append(el("span", { class: "sw" }));
+    else b.append(key(name === "start" ? "start" : name));
+    b.append(document.createTextNode(label));
+    b.onclick = () => { layers[name] = !layers[name]; try { localStorage.setItem("layers", JSON.stringify(layers)); } catch (e) {} render(); };
+    box.append(b);
+  }
+}
+
+function render() {
+  if (!data) return;
+  const w = data.windows[win];
+  tabs("windows", data.windows.map((x) => WINDOWS[x.name] || x.name), win, (i) => { win = i; try { localStorage.setItem("win", i); } catch (e) {} });
+  tabs("levels", LEVELS, level, (i) => { level = i; try { localStorage.setItem("level", i); } catch (e) {} });
+
+  const measured = data.observed && !data.observed.startsWith("0001");
+  document.getElementById("stand").textContent = measured
+    ? `Stand ${clock(data.observed)} Uhr · ${w.starts.toLocaleString("de-DE")} Nowcasts gemessen`
+    : "Noch keine Messung";
+
+  const big = document.getElementById("big"), say = document.getElementById("say"), how = document.getElementById("how");
+  const won = w.won?.[level], compared = w.compared?.[level] || 0;
+  if (won != null) {
+    const n = Math.round(won * 100);
+    big.textContent = `${n} von 100`;
+    big.style.color = css(n >= 50 ? "--ours" : "--dwd");
+    say.textContent = "Vorhersagen waren genauer als die des DWD";
+    how.textContent = `${LEVELS[level]}er Regen, ${WINDOWS[w.name] || w.name}, 5 bis 120 Minuten voraus, ${compared.toLocaleString("de-DE")} Vorhersagen mit Regen. 50 wäre gleich gut.`;
+  } else {
+    big.textContent = "·"; big.style.color = "";
+    say.textContent = "Noch nicht genug Regen gemessen";
+    how.textContent = "";
+  }
+
+  const leads = w.leads.map((x) => x.lead);
+  const by = (names) => Object.fromEntries(names.map((n) => [n, w.leads.map((x) => x.scores[n]?.csi[level] ?? null)]));
+  leadChart("byLead", leads, by(["persistence", "dwd", "ours"]));
+  leadChart("live", leads, by(["liveStill", "live"]));
+
+  const tbl = el("table");
+  const head = el("tr");
+  for (const h of ["Voraus", "Wir", "DWD"]) head.append(el("th", {}, h));
+  const thead = el("thead"); thead.append(head);
+  const tbody = el("tbody");
+  for (const lead of TABLE_LEADS) {
+    const ls = w.leads.find((x) => x.lead === lead);
+    const o = ls?.scores.ours?.csi[level], d = ls?.scores.dwd?.csi[level];
+    const tr = el("tr");
+    tr.append(el("td", { class: "lead" }, `${lead} min`));
+    tr.append(el("td", o != null && d != null && o > d ? { class: "win" } : {}, pct(o)));
+    tr.append(el("td", o != null && d != null && d > o ? { class: "win" } : {}, pct(d)));
+    tbody.append(tr);
+  }
+  tbl.append(thead, tbody);
+  document.getElementById("table").replaceChildren(tbl);
+
+  tabs("views", VIEWS, viewIdx, (i) => { viewIdx = i; try { localStorage.setItem("view", i); } catch (e) {} });
+  tabs("leads", data.mapLeads.map((l) => `${l} min`), leadIdx, (i) => { leadIdx = i; try { localStorage.setItem("lead", i); } catch (e) {} });
+  const at = (p, name) => p.csi?.[name]?.[leadIdx]?.[level] ?? null;
+  const points = ((viewIdx === 0 ? data.starts : data.hours) || []).map((p) => {
+    const o = at(p, "ours"), d = at(p, "dwd");
+    return { t: new Date(p.at).getTime(), ours: o, dwd: d, still: at(p, "persistence") };
+  });
+  if (points.length) timeChart("timeline", points, viewIdx === 0 ? 3e5 : 36e5, mapStep().s, (t) => { selected = t; render(); });
+  else document.getElementById("timeline").replaceChildren(el("p", { class: "empty" }, "Noch nichts gemessen."));
+  renderLayers();
+  renderMap();
+}
+
+async function load() {
+  try {
+    const r = await fetch("summary.json", { cache: "no-store" });
+    if (r.ok) {
+      data = await r.json();
+      if (win >= data.windows.length) win = 0;
+      if (!(leadIdx < data.mapLeads.length)) leadIdx = 0;
+      render();
+    }
+  } catch (e) {}
+}
+load();
+setInterval(load, 60000);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+let resized = 0;
+addEventListener("resize", () => { clearTimeout(resized); resized = setTimeout(render, 150); });
+document.querySelector("details").addEventListener("toggle", render);
+</script>
+</body>
+</html>
