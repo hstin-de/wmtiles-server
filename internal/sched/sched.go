@@ -31,14 +31,19 @@ const (
 var keep = store.Keep{Runs: 2, Archives: 1}
 
 type scheduler struct {
-	archive archive.Archive
-	store   *store.Store
-	client  *fetch.Client
+	archive  archive.Archive
+	store    *store.Store
+	client   *fetch.Client
+	parallel int
 }
 
 func Run(name string, models []*model.Model) error {
 	log.SetFlags(log.Ldate | log.Ltime | log.LUTC)
 	if err := loadEnv(envFile); err != nil {
+		return err
+	}
+	n, err := parallelRuns()
+	if err != nil {
 		return err
 	}
 	for _, m := range models {
@@ -52,7 +57,7 @@ func Run(name string, models []*model.Model) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	s := scheduler{archive.Archive{Name: name, Models: models}, st, fetch.New(fetchWait)}
+	s := scheduler{archive.Archive{Name: name, Models: models}, st, fetch.New(fetchWait), n}
 	return s.loop(ctx)
 }
 
@@ -70,7 +75,8 @@ func (s *scheduler) loop(ctx context.Context) error {
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	slots := newSlots(parallel)
+	log.Printf("%s: runs are ingested %d at a time", s.archive.Name, s.parallel)
+	slots := newSlots(s.parallel)
 	dirty := make(chan struct{}, 1)
 	dirty <- struct{}{}
 	wg.Go(func() {

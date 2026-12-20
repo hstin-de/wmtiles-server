@@ -27,3 +27,23 @@ func TestLoadEnv(t *testing.T) {
 		t.Errorf("a missing file: %v", err)
 	}
 }
+
+func TestParallelRuns(t *testing.T) {
+	t.Setenv(parallelEnv, "")
+	os.Unsetenv(parallelEnv)
+	if got, err := parallelRuns(); err != nil || got != parallel {
+		t.Errorf("unset: %d, %v, want %d", got, err, parallel)
+	}
+	for v, want := range map[string]int{"": parallel, " ": parallel, "1": 1, "2": 2, " 6 ": 6} {
+		t.Setenv(parallelEnv, v)
+		if got, err := parallelRuns(); err != nil || got != want {
+			t.Errorf("%s=%q: %d, %v, want %d", parallelEnv, v, got, err, want)
+		}
+	}
+	for _, v := range []string{"0", "-1", "two", "2.5"} {
+		t.Setenv(parallelEnv, v)
+		if _, err := parallelRuns(); err == nil {
+			t.Errorf("%s=%q was taken", parallelEnv, v)
+		}
+	}
+}

@@ -39,6 +39,12 @@ There are no flags. Configuration is code:
 KNMI needs an API key. Copy `.env.example` to `.env` next to the binary and
 fill it in.
 
+`PARALLEL_RUNS` in the environment or in `.env` sets how many runs are
+ingested at the same time, 4 when it is unset. Set it lower where memory is
+short. Even a single ICON run grew past 20 GB of memory; with Go's
+`GOMEMLIMIT=14GiB` it stayed at 15 GB. `GOMEMLIMIT` has to be set in the
+environment of the program: `.env` is read too late for it.
+
 ## Test
 
 ```sh

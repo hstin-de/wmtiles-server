@@ -24,8 +24,8 @@ instead of ending at an edge.
 
 A run is due `Delay` after its start time. The server then waits for the
 provider to publish the last step, at most until the next run is due plus 90
-minutes. Four runs are ingested at the same time. A failed run is tried again
-every ten minutes.
+minutes. Four runs are ingested at the same time, or as many as `PARALLEL_RUNS`
+says. A failed run is tried again every ten minutes.
 
 Each run is brought to hourly values up to 16 days after its start:
 
